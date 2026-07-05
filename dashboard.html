@@ -1,0 +1,881 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AMEN — Admin Dashboard</title>
+<meta name="robots" content="noindex, nofollow">
+<script>
+  (function () {
+    try {
+      const savedTheme = localStorage.getItem('amen-theme');
+      const theme = savedTheme === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', theme);
+    } catch (e) {}
+  })();
+</script>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ===================================================================
+     DASHBOARD — extends the AMEN brand tokens from styles.css.
+     Same palette, same type system, new components for a working tool:
+     the auth gate, the upload ledger, the drop stage, and the media wall.
+     =================================================================== */
+
+  :root {
+    --dash-nav-bg: rgba(11, 11, 11, 0.9);
+    --gate-bg: radial-gradient(ellipse at 50% 20%, #1a1712 0%, #0b0b0b 70%);
+  }
+  [data-theme="light"] {
+    --dash-nav-bg: rgba(255, 250, 242, 0.92);
+    --gate-bg: radial-gradient(ellipse at 50% 20%, #f8efe0 0%, #f6efe7 70%);
+  }
+
+  body { background: var(--bg); color: var(--text); transition: background-color 0.25s ease, color 0.25s ease; }
+
+  .dash-shell { min-height: 100vh; display: flex; flex-direction: column; }
+
+  /* ---------------- Gate ---------------- */
+  .gate {
+    position: fixed; inset: 0; z-index: 999;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--gate-bg);
+  }
+  .gate-card {
+    width: min(400px, 90vw);
+    background: var(--bg-card);
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    padding: 40px 36px;
+    text-align: center;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.55);
+    animation: gateIn 0.6s cubic-bezier(.2,.8,.2,1);
+  }
+  @keyframes gateIn { from { opacity:0; transform: translateY(16px) scale(.98);} to {opacity:1; transform:none;} }
+  .gate-logo { font-family:'Alex Brush',cursive; font-size:52px; color: var(--gold); margin-bottom:2px;
+    filter: drop-shadow(0 2px 10px rgba(201,160,106,0.35)); }
+  .gate-sub { font-family: var(--font-mono); font-size:11px; letter-spacing:0.18em; text-transform:uppercase; color: var(--text-dim); margin-bottom:28px; }
+
+  .btn-google {
+    width:100%; display:flex; align-items:center; justify-content:center; gap:10px;
+    background:#fff; color:#1f1f1f; border:none; border-radius:4px;
+    font-family: var(--font-body); font-size:14.5px; font-weight:600;
+    padding:12px 14px; cursor:pointer; transition: box-shadow .2s ease, transform .15s ease;
+  }
+  .btn-google:hover { box-shadow: 0 6px 20px rgba(255,255,255,0.12); }
+  .btn-google:active { transform: scale(.98); }
+  .btn-google svg { width:18px; height:18px; flex-shrink:0; }
+  .btn-google:disabled { opacity:0.55; cursor:default; }
+
+  .gate-divider { display:flex; align-items:center; gap:12px; margin:22px 0 18px; }
+  .gate-divider::before, .gate-divider::after { content:""; flex:1; height:1px; background: var(--line-strong); }
+  .gate-divider span { font-family: var(--font-mono); font-size:10px; letter-spacing:0.12em; text-transform:uppercase; color: var(--text-dim); }
+
+  .gate-tabs { display:flex; border:1px solid var(--line-strong); border-radius:4px; overflow:hidden; margin-bottom:20px; }
+  .gate-tab {
+    flex:1; background:transparent; border:none; color: var(--text-dim); cursor:pointer;
+    font-family: var(--font-mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase;
+    padding:10px 8px; transition: background .2s ease, color .2s ease;
+  }
+  .gate-tab.active { background: var(--gold); color:#171310; }
+  .gate-tab:not(.active):hover { color: var(--text); }
+
+  .gate-card input {
+    width:100%; background: var(--bg); border:1px solid var(--line-strong); border-radius:3px;
+    color: var(--text); font-family: var(--font-body); font-size:14.5px;
+    text-align:left; padding:13px 14px; margin-bottom:12px; transition: border-color .2s ease;
+  }
+  .gate-card input:focus { outline:none; border-color: var(--gold); }
+  .gate-error { font-family: var(--font-mono); font-size:11.5px; color:#e08a6b; min-height:16px; margin-bottom:10px; text-align:left; }
+  .gate-hint { font-family: var(--font-mono); font-size:11px; color: var(--text-dim); min-height:14px; margin-bottom:10px; text-align:left; }
+
+  .gate-forgot { display:block; margin-top:14px; font-family: var(--font-mono); font-size:11px; color: var(--text-dim); letter-spacing:0.04em; }
+  .gate-forgot:hover { color: var(--gold); }
+
+  .gate-unauth { display:none; }
+  .gate-unauth .gate-logo { color: #e08a6b; }
+  .gate-unauth p { color: var(--text-dim); font-size:13.5px; line-height:1.7; margin-bottom:22px; }
+  .gate-unauth code { background: var(--input-bg); padding:2px 6px; border-radius:3px; font-family: var(--font-mono); font-size:12px; color: var(--text); }
+
+  .gate-loading-row { display:flex; align-items:center; justify-content:center; gap:10px; color: var(--text-dim); font-family: var(--font-mono); font-size:12px; padding:14px 0; }
+
+  /* ---------------- Top bar ---------------- */
+  .dash-nav {
+    position: sticky; top:0; z-index:50;
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 18px 32px; border-bottom:1px solid var(--line);
+    background: var(--dash-nav-bg); backdrop-filter: blur(10px);
+  }
+  .dash-nav .brand { display:flex; align-items:center; gap:14px; }
+  .dash-nav .brand-script { font-family:'Alex Brush',cursive; font-size:30px; color: var(--gold); }
+  .dash-nav .brand-tag { font-family: var(--font-mono); font-size:10.5px; letter-spacing:0.14em; text-transform:uppercase; color: var(--text-dim); border-left:1px solid var(--line-strong); padding-left:14px; }
+  .dash-nav-right { display:flex; align-items:center; gap:14px; }
+  .dash-nav-right a, .dash-nav-right span { font-family: var(--font-mono); font-size:11.5px; letter-spacing:0.08em; text-transform:uppercase; color: var(--text-dim); }
+  .dash-nav-right a:hover { color: var(--gold); cursor:pointer; }
+  .nav-user { display:flex; align-items:center; gap:8px; border-right:1px solid var(--line-strong); padding-right:14px; }
+  .nav-user img { width:22px; height:22px; border-radius:50%; }
+
+  .dash-main { flex:1; padding: 48px 32px 100px; max-width:1180px; margin:0 auto; width:100%; }
+
+  .dash-head { margin-bottom:44px; }
+  .dash-head h1 { font-family: var(--font-head); font-size:40px; letter-spacing:0.01em; margin-bottom:8px; }
+  .dash-head p { color: var(--text-dim); max-width:560px; }
+
+  .live-badge {
+    display:inline-flex; align-items:center; gap:8px; margin-top:14px;
+    font-family: var(--font-mono); font-size:11px; letter-spacing:0.06em; text-transform:uppercase;
+    color: var(--text-dim); border:1px solid var(--line-strong); border-radius:999px; padding:7px 14px;
+  }
+  .live-badge .dot { width:7px; height:7px; border-radius:50%; background:#6fcf87; flex-shrink:0; }
+  .live-badge.offline .dot { background:#e08a6b; }
+
+  /* ---------------- Setup banners ---------------- */
+  .setup-banner {
+    border:1px solid var(--gold-dim); background: linear-gradient(180deg, rgba(201,160,106,0.08), rgba(201,160,106,0.02));
+    border-radius:5px; padding:22px 26px; margin-bottom:24px; display:none;
+  }
+  .setup-banner.show { display:block; }
+  .setup-banner .t { font-family: var(--font-mono); font-size:12px; letter-spacing:0.1em; text-transform:uppercase; color: var(--gold); margin-bottom:10px; }
+  .setup-banner ol { margin: 0 0 0 20px; color: var(--text-dim); font-size:14px; line-height:1.9; }
+  .setup-banner code { background: rgba(255,255,255,0.06); padding:2px 6px; border-radius:3px; font-family: var(--font-mono); font-size:12.5px; color: var(--text); }
+
+  /* ---------------- Stats ---------------- */
+  .stat-strip {
+    display:grid; grid-template-columns:repeat(4,1fr); gap:1px;
+    background: var(--line); border:1px solid var(--line); border-radius:5px; overflow:hidden; margin-bottom:56px;
+  }
+  .stat-cell { background: var(--bg-card); padding:26px 24px; }
+  .stat-cell .num { font-family: var(--font-head); font-size:36px; color: var(--gold); line-height:1; }
+  .stat-cell .lbl { font-family: var(--font-mono); font-size:10.5px; letter-spacing:0.1em; text-transform:uppercase; color: var(--text-dim); margin-top:8px; }
+  @media (max-width:760px){ .stat-strip{ grid-template-columns:repeat(2,1fr);} }
+
+  /* ---------------- Upload stage ---------------- */
+  .upload-panel { display:grid; grid-template-columns: 1.3fr 1fr; gap:28px; margin-bottom:70px; }
+  @media (max-width:900px){ .upload-panel{ grid-template-columns:1fr; } }
+
+  .dropzone {
+    position:relative;
+    border: 1.5px dashed var(--line-strong);
+    border-radius:6px;
+    min-height:280px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+    text-align:center; padding:40px 24px;
+    transition: border-color .25s ease, background .25s ease;
+    cursor:pointer;
+    background: var(--bg-card);
+  }
+  .dropzone.drag { border-color: var(--gold); background: rgba(201,160,106,0.06); }
+  .dropzone.disabled { opacity:0.4; pointer-events:none; }
+  .dropzone .dz-icon { font-size:34px; color: var(--gold-dim); transition: transform .25s ease, color .25s ease; }
+  .dropzone.drag .dz-icon { color: var(--gold); transform: scale(1.12) rotate(-6deg); }
+  .dropzone .dz-title { font-family: var(--font-head); font-size:22px; letter-spacing:0.01em; }
+  .dropzone .dz-sub { font-family: var(--font-mono); font-size:11.5px; color: var(--text-dim); letter-spacing:0.04em; }
+  .dropzone input[type=file] { display:none; }
+
+  .upload-meta { display:flex; flex-direction:column; gap:18px; }
+  .upload-meta .field label {
+    display:block; font-family: var(--font-mono); font-size:10.5px; letter-spacing:0.08em; text-transform:uppercase;
+    color: var(--text-dim); margin-bottom:9px;
+  }
+  .upload-meta select, .upload-meta input[type=text] {
+    width:100%; background: var(--bg-card); border:1px solid var(--line-strong); border-radius:3px;
+    color: var(--text); font-family: var(--font-body); font-size:14.5px; padding:11px 12px;
+  }
+  .upload-meta select:focus, .upload-meta input:focus { outline:none; border-color: var(--gold); }
+
+  .queue { margin-top:20px; display:flex; flex-direction:column; gap:10px; max-height:260px; overflow-y:auto; }
+  .queue-item {
+    background: var(--bg-card); border:1px solid var(--line); border-radius:4px; padding:12px 14px;
+    display:flex; align-items:center; gap:12px; font-family: var(--font-mono); font-size:12px;
+  }
+  .queue-item .qi-name { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color: var(--text); }
+  .queue-thumb { width:34px; height:34px; border-radius:3px; object-fit:cover; flex-shrink:0; background:#000; }
+  .qi-bar-wrap { width:70px; height:4px; background: var(--line); border-radius:2px; overflow:hidden; flex-shrink:0; }
+  .qi-bar { height:100%; width:0%; background: var(--gold); transition: width .18s ease; }
+  .qi-status { width:16px; text-align:center; flex-shrink:0; }
+  .qi-status.ok { color:#6fcf87; }
+  .qi-status.err { color:#e08a6b; }
+
+  /* ---------------- Media wall ---------------- */
+  .wall-head { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:32px; gap:20px; flex-wrap:wrap; }
+  .wall-filters { display:flex; gap:8px; flex-wrap:wrap; }
+  .wall-filters button {
+    padding:9px 16px; background:transparent; border:1px solid var(--line-strong); color: var(--text-dim);
+    font-family: var(--font-mono); font-size:11px; letter-spacing:0.06em; text-transform:uppercase; border-radius:999px;
+    cursor:pointer; transition: all .2s ease;
+  }
+  .wall-filters button.active { background: var(--gold); border-color: var(--gold); color:#171310; }
+  .wall-filters button:hover:not(.active) { border-color: var(--text-dim); color: var(--text); }
+
+  .media-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:16px; margin-bottom:60px; }
+  .media-card {
+    position:relative; border-radius:5px; overflow:hidden; background: var(--bg-card); border:1px solid var(--line);
+    aspect-ratio:4/5; opacity:0; transform:translateY(14px); animation: cardIn .5s ease forwards;
+  }
+  @keyframes cardIn { to { opacity:1; transform:none; } }
+  .media-card img, .media-card video { width:100%; height:100%; object-fit:cover; }
+  .media-card .tag {
+    position:absolute; top:10px; left:10px; font-family: var(--font-mono); font-size:9.5px; letter-spacing:0.08em;
+    text-transform:uppercase; background: rgba(0,0,0,0.55); color: var(--gold); padding:4px 9px; border-radius:999px;
+  }
+  .media-card .del {
+    position:absolute; top:8px; right:8px; width:28px; height:28px; border-radius:50%;
+    background: rgba(0,0,0,0.55); border:1px solid rgba(255,255,255,0.15); color:#fff; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:14px; opacity:0; transition: opacity .2s ease, background .2s ease;
+  }
+  .media-card:hover .del { opacity:1; }
+  .media-card .del:hover { background: #c0503a; }
+  .media-card .cap {
+    position:absolute; inset:auto 0 0 0; padding:26px 12px 12px;
+    background: linear-gradient(0deg, rgba(0,0,0,0.88), rgba(0,0,0,0));
+    font-family: var(--font-mono); font-size:11px; color: var(--text);
+    opacity:0; transform: translateY(6px); transition: opacity .2s ease, transform .2s ease;
+  }
+  .media-card:hover .cap { opacity:1; transform:none; }
+  .media-empty { grid-column:1/-1; text-align:center; padding:60px 20px; color: var(--text-dim); font-family: var(--font-mono); font-size:13px; border:1px dashed var(--line-strong); border-radius:6px; }
+
+  .amen-toast {
+    position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--bg-card); border: 1px solid var(--gold-dim); color: var(--text);
+    padding: 14px 22px; border-radius: 4px; font-family: var(--font-mono); font-size: 12.5px;
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease, transform 0.25s ease; z-index: 500;
+  }
+  .amen-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .spin { animation: spin 0.9s linear infinite; display:inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 900px) {
+    body { overflow-x: hidden; }
+    .dash-main { padding: 32px 18px 80px; }
+    .dash-nav { padding: 16px 18px; gap: 10px; }
+    .dash-nav .brand { flex-wrap: wrap; gap: 8px; }
+    .dash-nav .brand-tag { border-left: 0; padding-left: 0; }
+    .dash-nav-right { flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+    .nav-user { border-right: 0; padding-right: 0; }
+    .dash-head h1 { font-size: 30px; }
+    .upload-panel { gap: 20px; }
+  }
+
+  @media (max-width: 640px) {
+    .gate-card { width: min(92vw, 400px); padding: 28px 20px; }
+    .gate-logo { font-size: 42px; }
+    .dash-nav { align-items: flex-start; flex-direction: column; }
+    .dash-nav-right { width: 100%; justify-content: space-between; }
+    .dash-head h1 { font-size: 26px; }
+    .stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .media-card { aspect-ratio: 4 / 2; min-height: 100px; }
+    .stat-cell { padding: 18px 16px; }
+    .stat-cell .num { font-size: 28px; }
+    .dropzone { min-height: 220px; padding: 24px 18px; }
+    .queue-item { flex-wrap: wrap; align-items: flex-start; }
+    .queue-item .qi-name { width: 100%; }
+    .qi-bar-wrap { width: 100%; margin-top: 6px; }
+    .wall-filters { gap: 6px; }
+    .wall-filters button { padding: 8px 12px; font-size: 10px; }
+    .media-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .setup-banner { padding: 18px 16px; }
+    .setup-banner ol { margin-left: 16px; }
+  }
+
+  @media (max-width: 480px) {
+    .dash-main { padding: 24px 14px 72px; }
+    .dash-head { margin-bottom: 28px; }
+    .dash-head h1 { font-size: 22px; }
+    .stat-strip { grid-template-columns: 1fr; }
+    .media-grid { grid-template-columns: 1fr; }
+    .wall-head { align-items: flex-start; }
+    .wall-filters { width: 100%; }
+    .wall-filters button { flex: 1 1 calc(50% - 6px); text-align: center; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= GATE ================= -->
+<div class="gate" id="gate">
+
+  <!-- Checking session -->
+  <div class="gate-card" id="gate-checking">
+    <div class="gate-logo">Amen</div>
+    <div class="gate-sub">Staff Dashboard</div>
+    <div class="gate-loading-row"><span class="spin">&#9696;</span> Checking your session…</div>
+  </div>
+
+  <!-- Sign in / sign up -->
+  <div class="gate-card" id="gate-auth" style="display:none;">
+    <div class="gate-logo">Amen</div>
+    <div class="gate-sub">Staff Dashboard</div>
+
+    <button class="btn-google" id="google-btn">
+      <svg viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.9 32.5 29.4 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.3 6.1 29.4 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.3 6.1 29.4 4 24 4c-7.6 0-14.1 4.3-17.4 10.6z"/><path fill="#4CAF50" d="M24 44c5.3 0 10.1-2 13.7-5.4l-6.3-5.3C29.4 35.1 26.8 36 24 36c-5.3 0-9.8-3.4-11.4-8.2l-6.5 5C9.8 39.6 16.4 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.9 2.6-2.6 4.8-4.9 6.3l6.3 5.3C40.5 36.6 44 30.8 44 24c0-1.3-.1-2.7-.4-3.5z"/></svg>
+      Continue with Google
+    </button>
+    <div style="margin-top:18px;">
+      <div class="gate-error" id="gate-error"></div>
+      <div class="gate-hint" id="gate-hint"></div>
+    </div>
+  </div>
+
+  <!-- Signed in, but not on the approved staff list -->
+  <div class="gate-card gate-unauth" id="gate-unauth">
+    <div class="gate-logo">Amen</div>
+    <div class="gate-sub">Access Not Approved</div>
+    <p>You're signed in as <b id="unauth-email" style="color:var(--text);"></b>, but this account isn't on AMEN's approved staff list yet. Ask the site owner to add your email to <code>ADMIN_EMAILS</code> in <code>config.js</code> (and to the Firestore security rules).</p>
+    <button class="btn btn-outline btn-block" id="unauth-signout">Sign Out</button>
+  </div>
+
+</div>
+
+<div class="dash-shell">
+  <!-- ================= TOP NAV ================= -->
+  <div class="dash-nav">
+    <div class="brand">
+      <span class="brand-script">Amen</span>
+      <span class="brand-tag">Staff Dashboard</span>
+    </div>
+    <div class="dash-nav-right">
+      <div class="nav-user" id="nav-user" style="display:none;">
+        <img id="nav-user-photo" src="" alt="" style="display:none;">
+        <span id="nav-user-email"></span>
+      </div>
+      <button class="theme-toggle" id="dashboard-theme-toggle" type="button" aria-label="Switch to light mode" aria-pressed="false">
+        <span class="theme-toggle-icon" aria-hidden="true">☀</span>
+        <span class="theme-toggle-label">Light</span>
+      </button>
+      <a href="index.html">&larr; View Live Site</a>
+      <a href="#" id="logout-link">Log Out</a>
+    </div>
+  </div>
+
+  <div class="dash-main">
+    <div class="dash-head">
+      <h1>Post New Work</h1>
+      <p>Upload haircut and foot massage photos or videos straight to AMEN's media library. Everything you upload here shows up in the Gallery of Form on the live site — instantly, for every visitor.</p>
+      <div class="live-badge" id="live-badge"><span class="dot"></span><span id="live-badge-text">Connecting…</span></div>
+    </div>
+
+    <!-- ================= SETUP BANNERS ================= -->
+    <div class="setup-banner" id="firebase-setup-banner">
+      <div class="t">⚠ Finish Firebase Setup</div>
+      <ol>
+        <li>Go to <code>console.firebase.google.com</code> and create a free project.</li>
+        <li>Build → Authentication → Sign-in method → enable <b>Google</b> (disable Email/Password if you want Google-only).</li>
+        <li>Build → Firestore Database → Create database.</li>
+        <li>Project settings → General → add a Web app → copy the config into <code>FIREBASE_CONFIG</code> in <code>config.js</code>.</li>
+        <li>List approved staff emails in <code>ADMIN_EMAILS</code> in <code>config.js</code>, and paste the matching Firestore security rules (full text is commented above <code>FIREBASE_CONFIG</code> in <code>config.js</code>).</li>
+      </ol>
+    </div>
+
+    <div class="setup-banner" id="setup-banner">
+      <div class="t">⚠ Finish Cloudinary Setup</div>
+      <ol>
+        <li>Create a free account at <code>cloudinary.com</code> (25GB storage on the free plan).</li>
+        <li>On the Cloudinary Dashboard home, copy your <code>Cloud name</code>.</li>
+        <li>Go to <b>Settings → Upload → Upload presets → Add upload preset</b>. Set <b>Signing Mode</b> to <code>Unsigned</code>, save, and copy its name.</li>
+        <li>Open this file and fill in <code>CLOUD_NAME</code> and <code>UPLOAD_PRESET</code> near the top of the <code>&lt;script&gt;</code> at the bottom of the page.</li>
+      </ol>
+      <p style="font-family:var(--font-mono); font-size:11.5px; color:var(--text-dim); margin-top:14px;">
+        Note: browser uploads use an <b>unsigned upload preset</b>, not your API key/secret. Cloudinary's API secret grants full account control and must never be placed in a webpage — the unsigned preset is the safe, correct way to let this dashboard upload directly from the browser.
+      </p>
+    </div>
+
+    <!-- ================= STATS ================= -->
+    <div class="stat-strip">
+      <div class="stat-cell"><div class="num" id="stat-total">0</div><div class="lbl">Total Posts</div></div>
+      <div class="stat-cell"><div class="num" id="stat-haircut">0</div><div class="lbl">Haircut Work</div></div>
+      <div class="stat-cell"><div class="num" id="stat-massage">0</div><div class="lbl">Foot Massage</div></div>
+      <div class="stat-cell"><div class="num" id="stat-storage">0 MB</div><div class="lbl">Total Uploaded</div></div>
+    </div>
+
+    <!-- ================= UPLOAD PANEL ================= -->
+    <div class="upload-panel">
+      <div class="dropzone" id="dropzone">
+        <div class="dz-icon">&#9986;</div>
+        <div class="dz-title">Drop Photos or Videos</div>
+        <div class="dz-sub">or click to browse — JPG, PNG, MP4, MOV</div>
+        <input type="file" id="file-input" multiple accept="image/*,video/*">
+      </div>
+
+      <div class="upload-meta">
+        <div class="field">
+          <label>Category</label>
+          <select id="meta-category">
+            <option value="haircut">Haircut &amp; Grooming</option>
+            <option value="massage">Foot Massage &amp; Spa</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Caption (applies to this batch)</label>
+          <input type="text" id="meta-caption" placeholder="e.g. Fresh skin fade, finishing touches">
+        </div>
+        <div class="field" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <button id="publish-btn" type="button" style="flex:1; min-width:140px; padding:11px 14px; border:none; border-radius:4px; background:var(--gold); color:#171310; font-family:var(--font-mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase; cursor:pointer;">Publish queued items</button>
+          <button id="clear-queue-btn" type="button" style="padding:11px 14px; border:1px solid var(--line-strong); background:transparent; color:var(--text-dim); border-radius:4px; font-family:var(--font-mono); font-size:11px; letter-spacing:0.08em; text-transform:uppercase; cursor:pointer;">Clear</button>
+        </div>
+        <div class="queue" id="queue"></div>
+      </div>
+    </div>
+
+    <!-- ================= MEDIA WALL ================= -->
+    <div class="wall-head">
+      <h2 class="section-title" style="margin-bottom:0; font-size:34px;">Media Library</h2>
+      <div class="wall-filters" id="wall-filters">
+        <button data-filter="all" class="active">All</button>
+        <button data-filter="haircut">Haircut</button>
+        <button data-filter="massage">Foot Massage</button>
+        <button data-filter="video">Video Only</button>
+      </div>
+    </div>
+    <div class="media-grid" id="media-grid"></div>
+  </div>
+</div>
+
+<!-- Firebase (compat build — plain <script> tags, no bundler needed) -->
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
+<script src="env.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // =====================================================================
+  // SETUP — Cloudinary (media hosting for uploads)
+  // Cloud name: shown on your Cloudinary Dashboard home page.
+  // Upload preset: Settings → Upload → Upload presets → an UNSIGNED preset.
+  // Never put your API Secret in this file — it isn't needed for uploads
+  // and would give anyone who views this page full control of your account.
+  // =====================================================================
+  const CLOUD_NAME = "da8khly7i";
+  const UPLOAD_PRESET = "amenbeautysalon";
+
+  // FIREBASE_CONFIG and ADMIN_EMAILS come from config.js (shared with the
+  // live site) — see the setup instructions and Firestore rules commented
+  // there.
+
+  const isCloudinaryConfigured = Boolean(
+    CLOUD_NAME && CLOUD_NAME.trim() &&
+    UPLOAD_PRESET && UPLOAD_PRESET.trim()
+  );
+  const isFirebaseConfigured = typeof FIREBASE_CONFIG !== "undefined" &&
+    FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.apiKey !== "";
+
+  if (!isFirebaseConfigured) {
+    document.getElementById("firebase-setup-banner").classList.add("show");
+  }
+  if (!isCloudinaryConfigured) {
+    document.getElementById("setup-banner").classList.add("show");
+  }
+
+  // ---------------------------------------------------------------------
+  // Firebase auth + Firestore
+  // ---------------------------------------------------------------------
+  let auth = null;
+  let db = null;
+  if (isFirebaseConfigured) {
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    auth = firebase.auth();
+    db = firebase.firestore();
+  }
+
+  function applyTheme(theme) {
+    document.documentElement.setAttribute("data-theme", theme);
+    const toggle = document.getElementById("dashboard-theme-toggle");
+    if (!toggle) return;
+    const isLight = theme === "light";
+    toggle.setAttribute("aria-pressed", String(isLight));
+    toggle.setAttribute("aria-label", isLight ? "Switch to dark mode" : "Switch to light mode");
+    const icon = toggle.querySelector(".theme-toggle-icon");
+    const label = toggle.querySelector(".theme-toggle-label");
+    if (icon) icon.textContent = isLight ? "☾" : "☀";
+    if (label) label.textContent = isLight ? "Dark" : "Light";
+  }
+
+  function setupThemeToggle() {
+    const toggle = document.getElementById("dashboard-theme-toggle");
+    if (!toggle) return;
+
+    let theme = "dark";
+    try {
+      const savedTheme = localStorage.getItem("amen-theme");
+      theme = savedTheme === "light" ? "light" : "dark";
+    } catch (e) {}
+
+    applyTheme(theme);
+    toggle.addEventListener("click", () => {
+      const nextTheme = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+      try { localStorage.setItem("amen-theme", nextTheme); } catch (e) {}
+      applyTheme(nextTheme);
+    });
+  }
+
+  setupThemeToggle();
+
+  const gate = document.getElementById("gate");
+  const gateChecking = document.getElementById("gate-checking");
+  const gateAuth = document.getElementById("gate-auth");
+  const gateUnauth = document.getElementById("gate-unauth");
+
+  const gateError = document.getElementById("gate-error");
+  const gateHint = document.getElementById("gate-hint");
+
+  function showState(which) {
+    gateChecking.style.display = which === "checking" ? "block" : "none";
+    gateAuth.style.display = which === "auth" ? "block" : "none";
+    gateUnauth.style.display = which === "unauth" ? "block" : "none";
+    gate.style.display = which === "unlocked" ? "none" : "flex";
+  }
+
+  function friendlyAuthError(err) {
+    const code = err && err.code;
+    const map = {
+      "auth/invalid-email": "That doesn't look like a valid email address.",
+      "auth/user-not-found": "No account found with that email — try Create Account instead.",
+      "auth/wrong-password": "Incorrect password. Try again or reset it.",
+      "auth/invalid-credential": "Incorrect email or password.",
+      "auth/email-already-in-use": "An account already exists for that email — try Sign In instead.",
+      "auth/weak-password": "Password should be at least 6 characters.",
+      "auth/popup-closed-by-user": "Google sign-in was closed before finishing.",
+      "auth/network-request-failed": "Network error — check your connection and try again."
+    };
+    return map[code] || "Something went wrong — please try again.";
+  }
+
+  function isApproved(user) {
+    if (!user || !user.email) return false;
+    return (ADMIN_EMAILS || []).map(e => e.toLowerCase()).includes(user.email.toLowerCase());
+  }
+
+  // Google sign-in
+  document.getElementById("google-btn").addEventListener("click", () => {
+    if (!requireFirebase()) return;
+    gateError.textContent = "";
+    const provider = new firebase.auth.GoogleAuthProvider();
+    auth.signInWithPopup(provider).catch(err => {
+      gateError.textContent = friendlyAuthError(err);
+    });
+  });
+
+  function confirmLogout() {
+    return window.confirm("Are you sure you want to log out of the dashboard?");
+  }
+
+  document.getElementById("unauth-signout").addEventListener("click", () => {
+    if (auth && confirmLogout()) auth.signOut();
+  });
+  document.getElementById("logout-link").addEventListener("click", e => {
+    e.preventDefault();
+    if (auth && confirmLogout()) auth.signOut();
+  });
+
+  if (auth) {
+    showState("checking");
+    auth.onAuthStateChanged(user => {
+      if (!user) {
+        showState("auth");
+        document.getElementById("nav-user").style.display = "none";
+        stopGalleryListener();
+        return;
+      }
+      if (!isApproved(user)) {
+        document.getElementById("unauth-email").textContent = user.email || "(no email)";
+        showState("unauth");
+        stopGalleryListener();
+        return;
+      }
+      // Approved — unlock the dashboard.
+      showState("unlocked");
+      const navUser = document.getElementById("nav-user");
+      const navPhoto = document.getElementById("nav-user-photo");
+      const navEmail = document.getElementById("nav-user-email");
+      navEmail.textContent = user.email || "";
+      if (user.photoURL) { navPhoto.src = user.photoURL; navPhoto.style.display = "inline-block"; }
+      else { navPhoto.style.display = "none"; }
+      navUser.style.display = "flex";
+      startGalleryListener();
+    });
+  } else {
+    // Firebase not configured yet — explain what's missing.
+    showState("auth");
+    gateHint.textContent = "Staff login isn't connected yet — see the Firebase setup notice below once you're in, or ask your developer.";
+    setLiveBadge(false, "Firebase not configured");
+  }
+
+  function requireFirebase() {
+    if (auth) return true;
+    gateError.textContent = "Staff login isn't connected yet — Firebase hasn't been set up for this site.";
+    return false;
+  }
+
+  // ---------------------------------------------------------------------
+  // Live badge
+  // ---------------------------------------------------------------------
+  function setLiveBadge(isLive, text) {
+    const badge = document.getElementById("live-badge");
+    const label = document.getElementById("live-badge-text");
+    badge.classList.toggle("offline", !isLive);
+    label.textContent = text;
+  }
+
+  // ---------------------------------------------------------------------
+  // Firestore-backed gallery — the single shared source of truth. Every
+  // item here appears live on the public site for every visitor.
+  // ---------------------------------------------------------------------
+  let galleryItems = [];
+  let unsubscribeGallery = null;
+
+  function startGalleryListener() {
+    if (!db) return;
+    setLiveBadge(false, "Connecting…");
+    unsubscribeGallery = db.collection("gallery").orderBy("createdAt", "desc").onSnapshot(
+      snapshot => {
+        galleryItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        setLiveBadge(true, "Live — synced to the site");
+        render();
+      },
+      err => {
+        console.error("Gallery listener error:", err);
+        setLiveBadge(false, "Sync error — check Firestore rules");
+        showToast("Couldn't load the media library — check Firestore setup.");
+      }
+    );
+  }
+
+  function stopGalleryListener() {
+    if (unsubscribeGallery) { unsubscribeGallery(); unsubscribeGallery = null; }
+    galleryItems = [];
+  }
+
+  function escapeHtml(str) {
+    if (!str) return "";
+    return String(str).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+  }
+
+  // ---------------------------------------------------------------------
+  // Dropzone lock (until Cloudinary is configured)
+  // ---------------------------------------------------------------------
+  const dropzone = document.getElementById("dropzone");
+  if (!isCloudinaryConfigured) {
+    dropzone.classList.add("disabled");
+  }
+
+  // ---------------------------------------------------------------------
+  // Stats + media wall render
+  // ---------------------------------------------------------------------
+  let currentFilter = "all";
+
+  function render() {
+    const items = galleryItems;
+    const haircut = items.filter(i => i.category === "haircut");
+    const massage = items.filter(i => i.category === "massage");
+    const bytes = items.reduce((sum, i) => sum + (i.bytes || 0), 0);
+
+    document.getElementById("stat-total").textContent = items.length;
+    document.getElementById("stat-haircut").textContent = haircut.length;
+    document.getElementById("stat-massage").textContent = massage.length;
+    document.getElementById("stat-storage").textContent = (bytes / (1024*1024)).toFixed(1) + " MB";
+
+    const grid = document.getElementById("media-grid");
+    let visible = items;
+    if (currentFilter === "haircut" || currentFilter === "massage") {
+      visible = items.filter(i => i.category === currentFilter);
+    } else if (currentFilter === "video") {
+      visible = items.filter(i => i.type === "video");
+    }
+
+    if (visible.length === 0) {
+      grid.innerHTML = `<div class="media-empty">Nothing here yet — upload a photo or video above to fill this space.</div>`;
+    } else {
+      grid.innerHTML = visible.map((item, idx) => {
+        const media = item.type === "video"
+          ? `<video src="${item.src}" muted loop playsinline preload="metadata" onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0;"></video>`
+          : `<img src="${item.src}" alt="${escapeHtml(item.caption || "AMEN work")}" loading="lazy">`;
+        return `
+          <div class="media-card" style="animation-delay:${(idx % 12) * 0.04}s">
+            ${media}
+            <span class="tag">${item.category === "massage" ? "Foot Massage" : "Haircut"}</span>
+            <button class="del" data-id="${item.id}" title="Remove from site">&times;</button>
+            ${item.caption ? `<div class="cap">${escapeHtml(item.caption)}</div>` : ""}
+          </div>`;
+      }).join("");
+    }
+
+    document.querySelectorAll(".del").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.id;
+        if (!confirm("Remove this from the live gallery? (The file stays in your Cloudinary media library — delete it there too if you want it fully gone.)")) return;
+        db.collection("gallery").doc(id).delete()
+          .then(() => showToast("Removed from gallery."))
+          .catch(err => { console.error(err); showToast("Couldn't remove that item — try again."); });
+      });
+    });
+  }
+
+  document.querySelectorAll("#wall-filters button").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#wall-filters button").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentFilter = btn.dataset.filter;
+      render();
+    });
+  });
+
+  // ---------------------------------------------------------------------
+  // Upload queue + Cloudinary -> Firestore
+  // ---------------------------------------------------------------------
+  const fileInput = document.getElementById("file-input");
+  const publishBtn = document.getElementById("publish-btn");
+  const clearQueueBtn = document.getElementById("clear-queue-btn");
+
+  dropzone.addEventListener("click", () => { if (isCloudinaryConfigured) fileInput.click(); });
+  dropzone.addEventListener("dragover", e => { e.preventDefault(); if (isCloudinaryConfigured) dropzone.classList.add("drag"); });
+  dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+  dropzone.addEventListener("drop", e => {
+    e.preventDefault();
+    dropzone.classList.remove("drag");
+    if (isCloudinaryConfigured && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+  fileInput.addEventListener("change", () => { if (fileInput.files.length) handleFiles(fileInput.files); fileInput.value = ""; });
+  publishBtn.addEventListener("click", publishQueuedFiles);
+  clearQueueBtn.addEventListener("click", () => {
+    queuedFiles.length = 0;
+    document.getElementById("queue").innerHTML = "";
+  });
+
+  const queuedFiles = [];
+
+  function handleFiles(fileList) {
+    const category = document.getElementById("meta-category").value;
+    const caption = document.getElementById("meta-caption").value.trim();
+    Array.from(fileList).forEach(file => {
+      queuedFiles.push({ file, category, caption });
+      renderQueue();
+    });
+  }
+
+  function renderQueue() {
+    const queue = document.getElementById("queue");
+    queue.innerHTML = queuedFiles.map((item, index) => {
+      const isVideo = item.file.type.startsWith("video/");
+      const previewUrl = URL.createObjectURL(item.file);
+      return `
+        <div class="queue-item">
+          ${isVideo ? `<video class="queue-thumb" src="${previewUrl}" muted></video>` : `<img class="queue-thumb" src="${previewUrl}">`}
+          <span class="qi-name">${escapeHtml(item.file.name)}</span>
+          <span class="qi-status" data-index="${index}">Queued</span>
+        </div>`;
+    }).join("");
+  }
+
+  function publishQueuedFiles() {
+    if (!queuedFiles.length) {
+      showToast("Nothing queued yet — add files first.");
+      return;
+    }
+
+    const category = document.getElementById("meta-category").value;
+    const caption = document.getElementById("meta-caption").value.trim();
+    const pending = queuedFiles.splice(0, queuedFiles.length);
+
+    pending.forEach((item, idx) => {
+      const row = document.querySelectorAll(".queue-item")[idx];
+      if (!row) return;
+      const status = row.querySelector(".qi-status");
+      status.innerHTML = '<span class="spin">&#9696;</span>';
+      status.className = "qi-status";
+      uploadFile(item.file, item.category || category, item.caption || caption, row);
+    });
+  }
+
+  function uploadFile(file, category, caption, row) {
+    const isVideo = file.type.startsWith("video/");
+    const resourceType = isVideo ? "video" : "image";
+    const bar = row.querySelector(".qi-bar-wrap") || null;
+    const status = row.querySelector(".qi-status");
+
+    if (!bar) {
+      row.innerHTML = `
+        ${isVideo ? `<video class="queue-thumb" src="${URL.createObjectURL(file)}" muted></video>` : `<img class="queue-thumb" src="${URL.createObjectURL(file)}">`}
+        <span class="qi-name">${escapeHtml(file.name)}</span>
+        <div class="qi-bar-wrap"><div class="qi-bar"></div></div>
+        <span class="qi-status"><span class="spin">&#9696;</span></span>
+      `;
+    }
+
+    const barEl = row.querySelector(".qi-bar");
+    const statusEl = row.querySelector(".qi-status");
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("upload_preset", UPLOAD_PRESET);
+    formData.append("folder", "amen-salon/" + category);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `https://api.cloudinary.com/v1_1/${CLOUD_NAME}/${resourceType}/upload`, true);
+
+    xhr.upload.addEventListener("progress", e => {
+      if (e.lengthComputable && barEl) barEl.style.width = Math.round((e.loaded / e.total) * 100) + "%";
+    });
+
+    xhr.onload = function () {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const res = JSON.parse(xhr.responseText);
+        if (!db) {
+          statusEl.className = "qi-status err"; statusEl.textContent = "!";
+          showToast("Uploaded to Cloudinary, but Firebase isn't configured so it can't post to the site yet.");
+          return;
+        }
+        db.collection("gallery").add({
+          type: isVideo ? "video" : "image",
+          src: res.secure_url,
+          caption: caption,
+          category: category,
+          publicId: res.public_id,
+          bytes: res.bytes || file.size,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }).then(() => {
+          statusEl.className = "qi-status ok"; statusEl.textContent = "✓";
+          showToast(`${file.name} uploaded and posted to the gallery.`);
+        }).catch(err => {
+          console.error("Firestore write failed:", err);
+          statusEl.className = "qi-status err"; statusEl.textContent = "!";
+          showToast("Uploaded to Cloudinary, but couldn't post it live — check Firestore rules.");
+        });
+      } else {
+        statusEl.className = "qi-status err"; statusEl.textContent = "!";
+        console.error("Cloudinary upload failed:", xhr.responseText);
+        showToast("Upload failed — check your Cloudinary setup.");
+      }
+    };
+    xhr.onerror = function () {
+      statusEl.className = "qi-status err"; statusEl.textContent = "!";
+      showToast("Upload failed — check your connection or Cloudinary setup.");
+    };
+    xhr.send(formData);
+  }
+
+  // ---------------------------------------------------------------------
+  // Toast
+  // ---------------------------------------------------------------------
+  function showToast(text) {
+    let toast = document.querySelector(".amen-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.className = "amen-toast";
+      document.body.appendChild(toast);
+    }
+    toast.textContent = text;
+    requestAnimationFrame(() => toast.classList.add("show"));
+    setTimeout(() => toast.classList.remove("show"), 3200);
+  }
+})();
+</script>
+</body>
+</html>
