@@ -179,6 +179,12 @@ a { color: inherit; text-decoration: none; }
   transform: translateY(2px);
 }
 
+[data-theme="light"] .logo-text {
+  filter:
+    drop-shadow(0 1px 1px rgba(0,0,0,0.1))
+    drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+}
+
 .logo img {
   height: 42px;
   width: 42px;
@@ -279,6 +285,7 @@ a { color: inherit; text-decoration: none; }
   background-image: url('images/hero-bg.png');
   background-size: cover;
   background-position: center;
+  background-attachment: fixed;
   opacity: var(--hero-image-opacity);
   filter: var(--hero-image-filter);
 }
